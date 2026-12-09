@@ -6,7 +6,6 @@ tags:
   - churn
   - logistic-regression
   - tabular
-  - pt-br
   - scikit-learn
   - pipeline
 metrics:
@@ -15,33 +14,33 @@ metrics:
   - recall: 0.64
 ---
 
-# Neostream Churn Classifier (v2)
+# NeoStream Churn Classifier (v2)
 
-Pipeline de regressão logística para previsão de churn de assinantes de um serviço de streaming fictício (NeoStream) — projeto acadêmico da disciplina de Machine Learning (Instituto Infnet, DR3).
+Logistic regression pipeline for churn prediction of subscribers of a fictional streaming service (NeoStream) — academic Machine Learning course project (Instituto Infnet, DR3).
 
-## Sobre o modelo
+## About the model
 
-Pipeline único do Scikit-learn que recebe dados crus e retorna a probabilidade de churn: `ColumnTransformer` (StandardScaler nas features numéricas + OneHotEncoder com `handle_unknown="ignore"` nas categóricas) + `LogisticRegression` com `class_weight="balanced"`.
+Single Scikit-learn pipeline that takes raw data and returns churn probability: `ColumnTransformer` (StandardScaler on numeric features + OneHotEncoder with `handle_unknown="ignore"` on categorical) + `LogisticRegression` with `class_weight="balanced"`.
 
-**Por que v2?** A versão original (v1) otimizava acurácia — com ~17,5% de churn, o modelo aprendeu a prever "não-churn" quase sempre (**recall de 1%** na classe minoritária, inútil para decisão de retenção). O v2 muda o objetivo de otimização para F1 e equilibra o custo das classes:
+**Why v2?** The original version (v1) optimized accuracy — with ~17.5% churn, the model learned to predict "no churn" almost always (**1% recall** on the minority class, useless for retention decisions). v2 switches the optimization objective to F1 and balances class costs:
 
-| Versão | Otimização | Acurácia (teste) | Precisão (churn) | **Recall (churn)** | F1 (churn) |
+| Version | Optimization | Accuracy (test) | Precision (churn) | **Recall (churn)** | F1 (churn) |
 |---|---|---|---|---|---|
-| v1 | acurácia | 0,825 | 0,56 | **0,01** | 0,02 |
-| **v2** | **F1 + class_weight balanced** | 0,590 | 0,24 | **0,64** | **0,35** |
+| v1 | accuracy | 0.825 | 0.56 | **0.01** | 0.02 |
+| **v2** | **F1 + class_weight balanced** | 0.590 | 0.24 | **0.64** | **0.35** |
 
-*Split estratificado 80/20 (random_state=42), 9.600 treino / 2.400 teste, GridSearchCV 5-fold para C ∈ {0.01, 0.1, 1, 10, 100}.*
+*Stratified 80/20 split (random_state=42), 9,600 train / 2,400 test, GridSearchCV 5-fold for C ∈ {0.01, 0.1, 1, 10, 100}.*
 
-## Como usar
+## How to use
 
 ```python
 import joblib
 import pandas as pd
 
-modelo = joblib.load("pipeline_final_churn_v2.joblib")
+model = joblib.load("pipeline_final_churn_v2.joblib")
 
-# dados crus exatamente como na base de treino
-novo_assinante = pd.DataFrame([{
+# raw data, exactly as in the training dataset
+new_subscriber = pd.DataFrame([{
     "tempo_assinatura_meses": 8,
     "uso_medio_semanal_horas": 3.5,
     "numero_reclamacoes": 4,
@@ -50,31 +49,31 @@ novo_assinante = pd.DataFrame([{
     "dispositivo_principal": "Celular",
 }])
 
-prob_churn = modelo.predict_proba(novo_assinante)[:, 1]
-classe = modelo.predict(novo_assinante)
-print(f"Probabilidade de churn: {prob_churn[0]:.2%} | Classe: {classe[0]}")
+churn_prob = model.predict_proba(new_subscriber)[:, 1]
+classe = model.predict(new_subscriber)
+print(f"Churn probability: {churn_prob[0]:.2%} | Class: {classe[0]}")
 ```
 
-## Dados de treinamento
+## Training data
 
-- **Fonte:** base sintética `assinantes_neostream.csv` (exercício acadêmico; sem dados pessoais reais)
-- **Tamanho:** 12.000 assinantes | **Churn:** ~17,5%
-- **Features:** `tempo_assinatura_meses`, `uso_medio_semanal_horas`, `numero_reclamacoes` (numéricas); `plano`, `metodo_pagamento`, `dispositivo_principal` (categóricas)
+- **Source:** synthetic dataset `assinantes_neostream.csv` (academic exercise; no real personal data)
+- **Size:** 12,000 subscribers | **Churn:** ~17.5%
+- **Features:** `tempo_assinatura_meses`, `uso_medio_semanal_horas`, `numero_reclamacoes` (numeric); `plano`, `metodo_pagamento`, `dispositivo_principal` (categorical)
 
-## Decisões de design
+## Design decisions
 
-1. **Pipeline único:** pré-processamento serializado junto com o modelo — produção chama `predict` sobre dados crus, eliminando risco de data leakage e divergência entre ambientes.
-2. **`handle_unknown="ignore"`:** categorias inéditas em produção não quebram a inferência.
-3. **Estratificação no split:** garante a mesma proporção de churn em treino e teste.
-4. **`class_weight="balanced"` + `scoring="f1"`:** o desbalanceamento é tratado no custo do modelo, não na base.
+1. **Single pipeline:** preprocessing serialized together with the model — production calls `predict` on raw data, eliminating data-leakage risk and drift between environments.
+2. **`handle_unknown="ignore"`:** unseen categories in production do not break inference.
+3. **Stratified split:** guarantees the same churn proportion in train and test.
+4. **`class_weight="balanced"` + `scoring="f1"`:** imbalance handled in the model's cost, not in the dataset.
 
-## Limitações
+## Limitations
 
-- Dados sintéticos — métricas não são transferíveis para bases reais.
-- Precisão da classe churn (0,24) ainda é baixa: para uso real, calibrar o threshold de decisão via `precision_recall_curve` e priorizar recall ou precisão conforme o custo de retenção.
-- Métricas de um único split com seed fixo; intervalos de confiança exigiriam validação cruzada aninhada ou múltiplas seeds.
+- Synthetic data — metrics do not transfer to real datasets.
+- Churn-class precision (0.24) is still low: for real use, calibrate the decision threshold via `precision_recall_curve` and prioritize recall or precision according to retention cost.
+- Metrics from a single seed; confidence intervals would require nested cross-validation or multiple seeds.
 
-## Autor
+## Author
 
-Rene Francisco Ferreira Santos — estudante de Engenharia de Software (Infnet) e Ciência de Dados (UVV).
-Repositório com o código completo: [github.com](https://github.com/SEU_USERNAME/neostream-churn-classifier)
+Rene Francisco Ferreira Santos — Software Engineering student (Infnet) and Data Science student (UVV).
+Full code repository: [github.com/renefranciscofs/neostream-churn-classifier](https://github.com/renefranciscofs/neostream-churn-classifier)

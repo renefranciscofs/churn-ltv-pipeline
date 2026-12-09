@@ -1,63 +1,74 @@
-# Pipeline de Churn — NeoStream (DR3)
+# Churn Pipeline — NeoStream (DR3)
 
-Pipeline de classificação de churn para assinantes de um serviço de streaming fictício (NeoStream) — projeto da disciplina de Machine Learning (Instituto Infnet). O pipeline recebe dados crus e entrega a probabilidade de churn com um único artefato serializado, pronto para produção.
+Subscriber churn classification pipeline for a fictional streaming service (NeoStream) — Machine Learning course project (Instituto Infnet). The pipeline takes raw data and returns churn probability from a single serialized artifact, production-ready.
 
-**Modelo publicado no Hugging Face:** [huggingface.co/SEU_USERNAME/neostream-churn-classifier](https://huggingface.co/SEU_USERNAME/neostream-churn-classifier)
+## Results
 
-## Resultados
-
-| Versão | Otimização | Acurácia (teste) | Precisão (churn) | Recall (churn) | F1 (churn) |
+| Version | Optimization | Accuracy (test) | Precision (churn) | Recall (churn) | F1 (churn) |
 |---|---|---|---|---|---|
-| v1 | acurácia | 0,825 | 0,56 | 0,01 | 0,02 |
-| v2 | F1 + `class_weight="balanced"` | 0,590 | 0,24 | **0,64** | **0,35** |
+| v1 | accuracy | 0.825 | 0.56 | 0.01 | 0.02 |
+| v2 | F1 + `class_weight="balanced"` | 0.590 | 0.24 | **0.64** | **0.35** |
 
-Split estratificado 80/20 (seed 42) · GridSearchCV 5-fold · C ∈ {0.01, 0.1, 1, 10, 100}
+Stratified 80/20 split (seed 42) · GridSearchCV 5-fold · C ∈ {0.01, 0.1, 1, 10, 100}
 
-O v1 mostra a armadilha clássica do desbalanceamento: otimizar acurácia com 17,5% de churn produz um modelo que prevê "não-churn" quase sempre (recall de 1% — inútil para retenção). O v2 muda o objetivo de otimização para F1 e equilibra o custo das classes: recall 64%.
+v1 shows the classic imbalance trap: optimizing accuracy with 17.5% churn produces a model that predicts "no churn" almost always (1% recall — useless for retention). v2 switches the optimization objective to F1 and balances class costs: 64% recall.
 
-## Estrutura
+## TP2 — model evaluation, diagnosis and comparison
+
+The second deliverable (`renefrancisco_ferreirasantos_DR3_TP2.ipynb`) evaluates and stress-tests the pipeline with 10 exercises: confusion-matrix cost analysis, precision × recall thresholds (0.3/0.5/0.7), ROC/AUC, a from-scratch sigmoid demonstration, multinomial logistic regression, learning curves with Ridge regularization (C ∈ {0.01, 1, 100}), maximum-margin SVM with decision-boundary plots, soft-margin tuning, RBF kernel comparison (0.8554 → 0.9404 test accuracy on the LTV task), and a final evidence-based LR × SVC decision — **conclusion: LogisticRegression stays in production**, with a recommended threshold of 0.3 (recall 0.957).
+
+## Structure
 
 ```
-├── assinantes_neostream.csv        # base sintética (12.000 assinantes)
-├── pipeline_final_churn.py         # v1 — otimiza acurácia
+├── assinantes_neostream.csv        # synthetic dataset (12,000 subscribers)
+├── pipeline_final_churn.py         # v1 — optimizes accuracy
 ├── pipeline_final_churn_v2.py      # v2 — class_weight balanced + scoring f1
-├── preprocessamento_heterogeneo.py # análise/experimentos de preprocessamento
-├── pipeline_classificacao.py       # primeiros experimentos de classificação
-├── renefrancisco_ferreirasantos_DR3_TP1.ipynb  # notebook do TP
-├── model_card.md                   # card do Hugging Face
-└── hf_push.py                      # script de publicação no Hub
+├── preprocessamento_heterogeneo.py # preprocessing analysis/experiments
+├── pipeline_classificacao.py       # first classification experiments
+├── renefrancisco_ferreirasantos_DR3_TP1.ipynb  # TP1 notebook (pipeline)
+├── renefrancisco_ferreirasantos_DR3_TP2.ipynb  # TP2 notebook (evaluation)
+├── model_card.md                   # Hugging Face model card
+└── hf_push.py                      # publishes the model to the Hugging Face Hub
 ```
 
-## Como rodar
+## How to run
 
 ```bash
-cd DR3_TP1
-python3 -m venv ../.venv           # se ainda não existir
-../.venv/bin/pip install scikit-learn joblib pandas
-../.venv/bin/python pipeline_final_churn_v2.py   # treina e serializa
-../.venv/bin/python -c "
+pip install -r requirements.txt
+python pipeline_final_churn_v2.py   # trains and serializes the artifact
+```
+
+Inference with the serialized pipeline:
+
+```python
 import joblib, pandas as pd
-m = joblib.load('pipeline_final_churn_v2.joblib')
-print(m.predict_proba(pd.DataFrame([{
+
+model = joblib.load('pipeline_final_churn_v2.joblib')
+print(model.predict_proba(pd.DataFrame([{
     'tempo_assinatura_meses': 8, 'uso_medio_semanal_horas': 3.5,
     'numero_reclamacoes': 4, 'plano': 'Premium',
     'metodo_pagamento': 'Pix', 'dispositivo_principal': 'Celular'}]))[:, 1])
-"
 ```
 
-## Decisões de design
+**Publish to Hugging Face (optional):**
 
-1. **Pipeline único (sklearn):** pré-processamento serializado junto com o modelo — produção chama `predict` sobre dados crus, eliminando risco de data leakage e divergência entre ambientes.
-2. **`handle_unknown="ignore"`:** categorias inéditas em produção não quebram a inferência.
-3. **Estratificação no split:** mesma proporção de churn em treino e teste.
-4. **Desbalanceamento tratado no custo, não na base:** `class_weight="balanced"` + `scoring="f1"`.
+```bash
+HF_TOKEN=your_token python hf_push.py
+```
 
-## Limitações
+## Design decisions
 
-- Dados sintéticos — métricas não são transferíveis para bases reais.
-- Precisão da classe churn (0,24) ainda é baixa: em produção, calibrar o threshold via `precision_recall_curve` conforme o custo de retenção.
-- Métricas de um único split; para intervalos de confiança seriam necessárias múltiplas seeds.
+1. **Single sklearn pipeline:** preprocessing serialized together with the model — production calls `predict` on raw data, eliminating data-leakage risk and drift between environments.
+2. **`handle_unknown="ignore"`:** unseen categories in production do not break inference.
+3. **Stratified split:** same churn proportion in train and test.
+4. **Imbalance handled in cost, not data:** `class_weight="balanced"` + `scoring="f1"`.
+
+## Limitations
+
+- Synthetic data — metrics do not transfer to real datasets.
+- Churn-class precision (0.24) is still low: in production, calibrate the decision threshold via `precision_recall_curve` according to retention cost (TP2 recommends 0.3).
+- Metrics from a single seed; confidence intervals would require nested cross-validation or multiple seeds.
 
 ## Stack
 
-Python · scikit-learn · pandas · numpy · joblib
+Python · scikit-learn · pandas · numpy · joblib · matplotlib
