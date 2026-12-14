@@ -2,6 +2,8 @@
 
 Subscriber churn classification pipeline for a fictional streaming service (NeoStream) — Machine Learning course project (Instituto Infnet). The pipeline takes raw data and returns churn probability from a single serialized artifact, production-ready.
 
+**Published model on Hugging Face:** https://huggingface.co/renefransfs/neostream-churn-classifier
+
 ## Results
 
 | Version | Optimization | Accuracy (test) | Precision (churn) | Recall (churn) | F1 (churn) |
@@ -50,7 +52,7 @@ print(model.predict_proba(pd.DataFrame([{
     'metodo_pagamento': 'Pix', 'dispositivo_principal': 'Celular'}]))[:, 1])
 ```
 
-**Publish to Hugging Face (optional):**
+**Republish to Hugging Face** (when the artifact changes):
 
 ```bash
 HF_TOKEN=your_token python hf_push.py
